@@ -1,0 +1,342 @@
+<div class="min-h-screen bg-slate-950 text-slate-100">
+  <!-- Auth Screen -->
+  @if (!api.user()) {
+    <div class="flex min-h-screen items-center justify-center px-4">
+      <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+        <div class="mb-6">
+          <span class="rounded-full bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-400">
+            Multi-Tenant SaaS Billing
+          </span>
+          <h1 class="mt-3 text-2xl font-bold tracking-tight">
+            {{ authMode() === 'register' ? 'Create your workspace' : 'Sign in to workspace' }}
+          </h1>
+          <p class="mt-1 text-sm text-slate-400">
+            Spring Boot + PostgreSQL RLS + Stripe + Angular
+          </p>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+            {{ errorMsg() }}
+          </div>
+        }
+
+        <form (ngSubmit)="submitAuth()" class="space-y-4">
+          @if (authMode() === 'register') {
+            <div>
+              <label class="block text-xs font-medium text-slate-400">Full Name</label>
+              <input [(ngModel)]="fullName" name="fullName" required placeholder="Alex Rivera"
+                     class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-400">Organization Name</label>
+              <input [(ngModel)]="organizationName" name="organizationName" required placeholder="Acme Cloud Inc."
+                     class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" />
+            </div>
+          }
+          <div>
+            <label class="block text-xs font-medium text-slate-400">Work Email</label>
+            <input [(ngModel)]="email" name="email" type="email" required placeholder="alex@acme.dev"
+                   class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-400">Password (min 8 chars)</label>
+            <input [(ngModel)]="password" name="password" type="password" required minlength="8" placeholder="••••••••"
+                   class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" />
+          </div>
+
+          <button type="submit"
+                  class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition">
+            {{ authMode() === 'register' ? 'Create Workspace' : 'Sign In' }}
+          </button>
+        </form>
+
+        <div class="mt-5 text-center text-sm text-slate-400">
+          @if (authMode() === 'register') {
+            Already have a workspace?
+            <button (click)="authMode.set('login')" class="font-medium text-indigo-400 hover:underline">Sign in</button>
+          } @else {
+            Need a new workspace?
+            <button (click)="authMode.set('register')" class="font-medium text-indigo-400 hover:underline">Register</button>
+          }
+        </div>
+      </div>
+    </div>
+  } @else {
+    <!-- Top Navbar -->
+    <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
+      <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+        <div class="flex items-center gap-4">
+          <span class="text-lg font-bold tracking-tight text-white">BillingEngine</span>
+          <select [ngModel]="api.activeTenantId()" (ngModelChange)="onTenantChange($event)"
+                  class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-slate-200">
+            @for (org of api.user()!.organizations; track org.organizationId) {
+              <option [value]="org.organizationId">{{ org.organizationName }} ({{ org.role }})</option>
+            }
+          </select>
+          @if (subscription(); as sub) {
+            <span class="rounded-full bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-300">
+              {{ sub.planCode }} · {{ sub.status }}
+            </span>
+          }
+        </div>
+        <div class="flex items-center gap-4 text-sm">
+          <span class="text-slate-400">{{ api.user()!.email }}</span>
+          <button (click)="api.logout()" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-6 py-8">
+      <!-- Grace Period Warning Banner -->
+      @if (subscription()?.status === 'GRACE_PERIOD') {
+        <div class="mb-6 flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-amber-200">
+          <div>
+            <p class="font-semibold">Payment failed — Grace Period Active</p>
+            <p class="text-sm text-amber-300/80">
+              Your subscription will automatically downgrade to FREE on {{ subscription()?.gracePeriodEndsAt | date:'medium' }}.
+            </p>
+          </div>
+          <button (click)="openPortal()" class="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400">
+            Update Payment Method
+          </button>
+        </div>
+      }
+
+      @if (toastMsg()) {
+        <div class="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+          {{ toastMsg() }}
+        </div>
+      }
+      @if (errorMsg()) {
+        <div class="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+          {{ errorMsg() }}
+        </div>
+      }
+
+      <!-- Navigation Tabs -->
+      <div class="mb-6 flex gap-2 border-b border-slate-800 pb-3">
+        @for (tab of [
+          { id: 'usage', label: 'Usage Metering' },
+          { id: 'billing', label: 'Billing & Plans' },
+          { id: 'team', label: 'Team & RBAC' },
+          { id: 'webhooks', label: 'Webhooks & DLQ' }
+        ]; track tab.id) {
+          <button (click)="activeTab.set($any(tab.id))"
+                  [class]="activeTab() === tab.id
+                    ? 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white'
+                    : 'rounded-lg px-4 py-2 text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-white'">
+            {{ tab.label }}
+          </button>
+        }
+      </div>
+
+      <!-- TAB 1: USAGE METERING -->
+      @if (activeTab() === 'usage' && usage(); as u) {
+        <div class="space-y-6">
+          <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 class="text-lg font-semibold">Monthly Metered Usage</h2>
+                <p class="text-sm text-slate-400">
+                  {{ u.usedEvents | number }} / {{ u.monthlyLimit | number }} events used ({{ usagePercent() }}%)
+                </p>
+              </div>
+              <div class="flex gap-2">
+                <button (click)="simulateUsage(150, false)"
+                        class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold hover:bg-indigo-500">
+                  +150 API Events
+                </button>
+                <button (click)="simulateUsage(150, true)"
+                        class="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold hover:bg-slate-800">
+                  Replay Duplicate Event (Idempotency)
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-4 h-3 w-full overflow-hidden rounded-full bg-slate-800">
+              <div class="h-full bg-indigo-500 transition-all" [style.width.%]="usagePercent()"></div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+            <h3 class="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-400">Recent Usage Events</h3>
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-slate-800 text-xs text-slate-400">
+                <tr>
+                  <th class="pb-2">Event ID</th>
+                  <th class="pb-2">Metric</th>
+                  <th class="pb-2">Quantity</th>
+                  <th class="pb-2">Recorded At</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                @for (ev of u.recentEvents; track ev.id) {
+                  <tr>
+                    <td class="py-2.5 font-mono text-xs text-slate-300">{{ ev.eventId }}</td>
+                    <td class="py-2.5">{{ ev.metricName }}</td>
+                    <td class="py-2.5 font-semibold">{{ ev.quantity }}</td>
+                    <td class="py-2.5 text-slate-400">{{ ev.recordedAt | date:'short' }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="4" class="py-6 text-center text-slate-500">No usage events recorded yet.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <!-- TAB 2: BILLING & PLANS -->
+      @if (activeTab() === 'billing') {
+        <div class="space-y-6">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">Subscription Plans</h2>
+            <button (click)="openPortal()" class="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold hover:bg-slate-800">
+              Open Stripe Customer Portal
+            </button>
+          </div>
+          <div class="grid gap-6 md:grid-cols-3">
+            @for (plan of plans(); track plan.id) {
+              <div class="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900 p-6">
+                <div>
+                  <h3 class="text-lg font-bold">{{ plan.name }}</h3>
+                  <p class="mt-2 text-3xl font-extrabold">
+                    \${{ plan.monthlyPriceCents / 100 }}<span class="text-sm font-normal text-slate-400">/mo</span>
+                  </p>
+                  <p class="mt-3 text-sm text-slate-400">
+                    Up to {{ plan.monthlyEventLimit | number }} metered events/month
+                  </p>
+                </div>
+                <button [disabled]="subscription()?.planCode === plan.code || plan.code === 'FREE'"
+                        (click)="upgradePlan(plan.code)"
+                        class="mt-6 w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500">
+                  {{ subscription()?.planCode === plan.code ? 'Current Plan' : 'Select ' + plan.code }}
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- TAB 3: TEAM & RBAC -->
+      @if (activeTab() === 'team') {
+        <div class="grid gap-6 md:grid-cols-3">
+          <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6 md:col-span-2">
+            <h2 class="mb-4 text-lg font-semibold">Organization Members</h2>
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-slate-800 text-xs text-slate-400">
+                <tr>
+                  <th class="pb-2">Name</th>
+                  <th class="pb-2">Email</th>
+                  <th class="pb-2">Role</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                @for (m of members(); track m.membershipId) {
+                  <tr>
+                    <td class="py-3 font-medium">{{ m.fullName }}</td>
+                    <td class="py-3 text-slate-400">{{ m.email }}</td>
+                    <td class="py-3">
+                      <select [ngModel]="m.role" (ngModelChange)="changeRole(m.membershipId, $event)"
+                              class="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs">
+                        <option value="OWNER">OWNER</option>
+                        <option value="ADMIN">ADMIN</option>
+                        <option value="MEMBER">MEMBER</option>
+                        <option value="BILLING_VIEWER">BILLING_VIEWER</option>
+                      </select>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+            <h3 class="mb-4 text-base font-semibold">Add Team Member</h3>
+            <form (ngSubmit)="inviteMember()" class="space-y-3">
+              <input [(ngModel)]="inviteName" name="inviteName" required placeholder="Full Name"
+                     class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm" />
+              <input [(ngModel)]="inviteEmail" name="inviteEmail" type="email" required placeholder="teammate@acme.dev"
+                     class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm" />
+              <select [(ngModel)]="inviteRole" name="inviteRole"
+                      class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm">
+                <option value="ADMIN">ADMIN</option>
+                <option value="MEMBER">MEMBER</option>
+                <option value="BILLING_VIEWER">BILLING_VIEWER</option>
+              </select>
+              <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-500">
+                Add Member
+              </button>
+            </form>
+          </div>
+        </div>
+      }
+
+      <!-- TAB 4: WEBHOOKS & DLQ -->
+      @if (activeTab() === 'webhooks') {
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-semibold">Idempotent Webhook &amp; DLQ Inspector</h2>
+            <div class="flex flex-wrap gap-2">
+              <button (click)="triggerWebhook('invoice.payment_failed')"
+                      class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold hover:bg-amber-500">
+                Simulate invoice.payment_failed
+              </button>
+              <button (click)="triggerWebhook('invoice.paid')"
+                      class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold hover:bg-emerald-500">
+                Simulate invoice.paid
+              </button>
+              <button (click)="triggerWebhook('invoice.paid', true)"
+                      class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold hover:bg-rose-500">
+                Simulate Transient Failure
+              </button>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-slate-800 text-xs text-slate-400">
+                <tr>
+                  <th class="pb-2">Stripe Event ID</th>
+                  <th class="pb-2">Type</th>
+                  <th class="pb-2">Status</th>
+                  <th class="pb-2">Retries</th>
+                  <th class="pb-2">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                @for (w of webhooks(); track w.id) {
+                  <tr>
+                    <td class="py-2.5 font-mono text-xs">{{ w.stripeEventId }}</td>
+                    <td class="py-2.5">{{ w.eventType }}</td>
+                    <td class="py-2.5">
+                      <span [class]="w.status === 'PROCESSED'
+                        ? 'rounded bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300'
+                        : 'rounded bg-rose-500/15 px-2 py-0.5 text-xs text-rose-300'">
+                        {{ w.status }}
+                      </span>
+                    </td>
+                    <td class="py-2.5">{{ w.retryCount }}</td>
+                    <td class="py-2.5">
+                      @if (w.status !== 'PROCESSED') {
+                        <button (click)="replayWebhook(w.id)"
+                                class="rounded bg-indigo-600 px-2.5 py-1 text-xs font-semibold hover:bg-indigo-500">
+                          Replay
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="5" class="py-6 text-center text-slate-500">No webhooks received yet.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </main>
+  }
+</div>
